@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>HoloVillage: Our Cozy Days Crop Profit-per-Day Calculator</title>
+<style>
+  :root {
+    --bg: #15171e;
+    --panel: #1f222c;
+    --border: #363a48;
+    --text: #e8e9ee;
+    --muted: #949aad;
+    --accent: #4c8c6b;
+    --neg: #a2555a;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.4;
+  }
+  main {
+    max-width: 920px;
+    margin: 0 auto;
+    padding: 24px 16px 64px;
+  }
+  h1 {
+    font-size: 1.4rem;
+    margin: 0 0 4px;
+  }
+  p.sub {
+    color: var(--muted);
+    margin: 0 0 24px;
+    font-size: 0.9rem;
+  }
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 16px;
+    margin-bottom: 20px;
+  }
+  label {
+    display: block;
+    font-size: 0.85rem;
+    color: var(--muted);
+    margin-bottom: 6px;
+  }
+  select {
+    padding: 10px;
+    font-size: 1rem;
+    background: var(--bg);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+  }
+  .controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px;
+    margin-bottom: 4px;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.9rem;
+    margin-top: 16px;
+  }
+  th, td {
+    text-align: left;
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--border);
+    white-space: nowrap;
+  }
+  th {
+    color: var(--muted);
+    font-weight: 600;
+    cursor: pointer;
+    user-select: none;
+  }
+  th.active {
+    color: var(--text);
+  }
+  th .arrow {
+    font-size: 0.75em;
+    margin-left: 4px;
+  }
+  td.num, th.num {
+    text-align: right;
+  }
+  td.coins.pos {
+    color: var(--accent);
+  }
+  td.coins.neg {
+    color: var(--neg);
+  }
+  .empty {
+    color: var(--muted);
+    font-size: 0.9rem;
+    padding: 12px 0;
+  }
+  footer {
+    color: var(--muted);
+    font-size: 0.78rem;
+    border-top: 1px solid var(--border);
+    padding-top: 16px;
+    margin-top: 32px;
+  }
+  footer p { margin: 0 0 6px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>HoloVillage: Our Cozy Days Crop Profit-per-Day Calculator</h1>
+  <p class="sub">Pick a fertilizer to rank every crop by coins earned per plot per day. Click a column header to sort.</p>
+
+  <div class="panel">
+    <div class="controls">
+      <div>
+        <label for="fert-select">Fertilizer</label>
+        <select id="fert-select">
+          <option value="none">No Fertilizer</option>
+          <option value="growGrow">Grow-Grow (150 coins)</option>
+          <option value="allPurpose">All-Purpose</option>
+          <option value="growGrowPlus">Grow-Grow+ (700 coins)</option>
+        </select>
+      </div>
+      <div>
+        <label for="category-select">Crop type</label>
+        <select id="category-select">
+          <option value="all">All</option>
+          <option value="normal">Normal</option>
+          <option value="golden">Golden</option>
+          <option value="special">Special</option>
+        </select>
+      </div>
+    </div>
+    <p id="fert-note" class="sub" style="margin-bottom:0;"></p>
+    <table id="crop-table">
+      <thead>
+        <tr>
+          <th data-key="name">Crop<span class="arrow"></span></th>
+          <th data-key="category">Type<span class="arrow"></span></th>
+          <th class="num" data-key="price">Price<span class="arrow"></span></th>
+          <th class="num" data-key="yield">Yield<span class="arrow"></span></th>
+          <th class="num" data-key="days">Days<span class="arrow"></span></th>
+          <th class="num" data-key="coinsPerDay">Coins / plot / day<span class="arrow"></span></th>
+        </tr>
+      </thead>
+      <tbody id="crop-tbody"></tbody>
+    </table>
+    <div id="empty-msg" class="empty" style="display:none;">No crops match this filter.</div>
+  </div>
+
+  <footer id="disclosure">
+    <p>Data source: steamah.com, "HoloVillage: Our Cozy Days Complete Crop Guide" (guide dated 2026-05-07). Fetched 2026-11-28.</p>
+    <p>31 crops parsed: 15 normal, 15 golden, 1 special (Root Bomb). Golden crop growth times match their normal counterpart except Botakichi Golden Wheat, which takes one extra day at every fertilizer tier (as noted on the source page).</p>
+    <p>No Fertilizer, Grow-Grow (150 coins) and Grow-Grow+ (700 coins) values are net of the fertilizer's coin cost, because the source states those costs verbatim. All-Purpose fertilizer's coin cost is not stated by the source, so its value is gross sale value per plot per day only &mdash; fertilizer cost not included.</p>
+    <p>Single source, game version unstated. Probabilistic yield-boost effects are not modeled. Verify in-game before committing real playtime.</p>
+  </footer>
+</main>
+
+<script src="data.js"></script>
+<script>
+(function () {
+  var fertSelect = document.getElementById("fert-select");
+  var categorySelect = document.getElementById("category-select");
+  var tbody = document.getElementById("crop-tbody");
+  var emptyMsg = document.getElementById("empty-msg");
+  var fertNote = document.getElementById("fert-note");
+  var headers = document.querySelectorAll("#crop-table th[data-key]");
+
+  var sortKey = "coinsPerDay";
+  var sortDir = -1;
+
+  var FERT_LABELS = {
+    none: "No Fertilizer",
+    growGrow: "Grow-Grow",
+    allPurpose: "All-Purpose",
+    growGrowPlus: "Grow-Grow+"
+  };
+
+  function currentRows() {
+    var fert = fertSelect.value;
+    var category = categorySelect.value;
+    var rows = CROPS.filter(function (c) {
+      return category === "all" || c.category === category;
+    }).map(function (c) {
+      var f = c.fertilizers[fert];
+      return {
+        name: c.name,
+        category: c.category,
+        price: c.price,
+        yield: c.yield,
+        days: f.days,
+        coinsPerDay: f.coinsPerDay,
+        net: f.net
+      };
+    });
+    rows.sort(function (a, b) {
+      var av = a[sortKey];
+      var bv = b[sortKey];
+      if (typeof av === "string") {
+        return sortDir * av.localeCompare(bv);
+      }
+      return sortDir * (av - bv);
+    });
+    return rows;
+  }
+
+  function render() {
+    var fert = fertSelect.value;
+    var sample = CROPS[0].fertilizers[fert];
+    fertNote.textContent = sample.net
+      ? "Values below are net of the " + FERT_LABELS[fert].toLowerCase() + " fertilizer's coin cost."
+      : "Values below are gross sale value per day; " + FERT_LABELS[fert].toLowerCase() + " fertilizer's coin cost is not stated by the source and is not included.";
+
+    var rows = currentRows();
+    tbody.innerHTML = "";
+    if (rows.length === 0) {
+      emptyMsg.style.display = "block";
+      return;
+    }
+    emptyMsg.style.display = "none";
+
+    rows.forEach(function (r) {
+      var tr = document.createElement("tr");
+
+      var tdName = document.createElement("td");
+      tdName.textContent = r.name;
+      tr.appendChild(tdName);
+
+      var tdCat = document.createElement("td");
+      tdCat.textContent = r.category;
+      tr.appendChild(tdCat);
+
+      var tdPrice = document.createElement("td");
+      tdPrice.className = "num";
+      tdPrice.textContent = r.price;
+      tr.appendChild(tdPrice);
+
+      var tdYield = document.createElement("td");
+      tdYield.className = "num";
+      tdYield.textContent = r.yield;
+      tr.appendChild(tdYield);
+
+      var tdDays = document.createElement("td");
+      tdDays.className = "num";
+      tdDays.textContent = r.days;
+      tr.appendChild(tdDays);
+
+      var tdCoins = document.createElement("td");
+      tdCoins.className = "num coins " + (r.coinsPerDay < 0 ? "neg" : "pos");
+      tdCoins.textContent = r.coinsPerDay;
+      tr.appendChild(tdCoins);
+
+      tbody.appendChild(tr);
+    });
+  }
+
+  headers.forEach(function (th) {
+    th.addEventListener("click", function () {
+      var key = th.getAttribute("data-key");
+      if (sortKey === key) {
+        sortDir = -sortDir;
+      } else {
+        sortKey = key;
+        sortDir = key === "name" || key === "category" ? 1 : -1;
+      }
+      headers.forEach(function (h) {
+        h.classList.remove("active");
+        h.querySelector(".arrow").textContent = "";
+      });
+      th.classList.add("active");
+      th.querySelector(".arrow").textContent = sortDir === 1 ? "↑" : "↓";
+      render();
+    });
+  });
+
+  fertSelect.addEventListener("change", render);
+  categorySelect.addEventListener("change", render);
+
+  render();
+})();
+</script>
+</body>
+</html>
